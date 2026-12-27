@@ -201,116 +201,12 @@ export interface SdkRunnerOptions extends SdkRunnerEvents {
 type SdkInstance = InstanceType<SdkModule['SmartSpectraSDK']>;
 
 
-// ---------------------------------------------------------------------------
-// Native log capture.
-//
-// When Presage authorization fails or times out, the native SDK writes lines
-// such as "Connection timed out after 3002 milliseconds" and
-// "Metrics authorization failed" straight to file descriptor 2. Those writes
-// bypass process.stderr.write, and the SDK does not always deliver an 'error'
-// event, so the UI would otherwise sit on "Waiting for the camera signal".
-//
-// We duplicate the real stderr, point fd 2 at a pipe, and run a small reader
-// thread that copies every byte back to the real stderr unchanged while
-// scanning for those phrases. Only a match signal is reported back to JS;
-// log text is never forwarded to the UI and nothing is written to disk.
-// ---------------------------------------------------------------------------
+export const NO_SAMPLES_WATCHDOG_MS = 15_000;
 
-type SdkLogListener = (kind: string) => void;
-const sdkLogListeners = new Set<SdkLogListener>();
-let sdkLogCaptureStarted = false;
-
-const STDERR_READER_SOURCE = `
-const { parentPort, workerData } = require('node:worker_threads');
-const fs = require('node:fs');
-const readFd = workerData.readFd;
-const outFd = workerData.outFd;
-const buf = Buffer.alloc(16384);
-let tail = '';
-const matches = (text) => {
-  const lower = text.toLowerCase();
-  return (
-    lower.includes('metrics authorization failed') ||
-    lower.includes('operation_timedout') ||
-    lower.includes('connection timed out after') ||
-    lower.includes('authentication failed')
-  );
-};
-for (;;) {
-  let n = 0;
-  try {
-    n = fs.readSync(readFd, buf, 0, buf.length, null);
-  } catch (err) {
-    if (err && (err.code === 'EAGAIN' || err.code === 'EINTR')) continue;
-    break;
-  }
-  if (n <= 0) break;
-  let off = 0;
-  while (off < n) {
-    try {
-      off += fs.writeSync(outFd, buf, off, n - off);
-    } catch {
-      off = n;
-    }
-  }
-  const text = tail + buf.toString('utf8', 0, n);
-  if (matches(text)) parentPort.postMessage(text.toLowerCase().includes('timed out') || text.toLowerCase().includes('timedout') ? 'timeout' : 'auth-failure');
-  tail = text.slice(-256);
-}
-`;
-
-function startSdkLogCapture(): void {
-  if (sdkLogCaptureStarted) return;
-  sdkLogCaptureStarted = true;
-  if (process.platform !== 'darwin' && process.platform !== 'linux') return;
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const koffi = require('koffi') as typeof import('koffi');
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { Worker } = require('node:worker_threads') as typeof import('node:worker_threads');
-    const libc = koffi.load(process.platform === 'darwin' ? '/usr/lib/libSystem.B.dylib' : 'libc.so.6');
-    const dup = libc.func('int dup(int fd)');
-    const dup2 = libc.func('int dup2(int fd, int fd2)');
-    const closeFd = libc.func('int close(int fd)');
-    const pipeFn = libc.func('int pipe(int *fds)');
-
-    const savedStderr: number = dup(2);
-    if (savedStderr < 0) return;
-    // koffi only writes back through allocated buffers, not plain JS arrays.
-    const fdsBuf = koffi.alloc('int', 2);
-    if (pipeFn(fdsBuf) !== 0) {
-      closeFd(savedStderr);
-      return;
-    }
-    const fds = Array.from(koffi.decode(fdsBuf, 'int', 2) as ArrayLike<number>);
-    const [readFd, writeFd] = fds;
-    if (dup2(writeFd, 2) < 0) {
-      closeFd(readFd);
-      closeFd(writeFd);
-      closeFd(savedStderr);
-      return;
-    }
-    closeFd(writeFd);
-
-    const worker = new Worker(STDERR_READER_SOURCE, {
-      eval: true,
-      workerData: { readFd, outFd: savedStderr },
-    });
-    worker.on('message', (kind: string) => {
-      for (const listener of sdkLogListeners) {
-        try {
-          listener(kind);
-        } catch {
-          /* listener errors must not break logging */
-        }
-      }
-    });
-    worker.on('error', () => {});
-    worker.unref();
-  } catch {
-    /* If capture is unavailable, SDK 'error' events still reach the UI. */
-  }
-}
+export const NO_SAMPLES_MESSAGE =
+  'No SmartSpectra signals came back after about 15 seconds of live camera frames. ' +
+  "Presage's cloud authorization may have timed out on this network. " +
+  'Check your internet connection (or try another network / toggle VPN), then click Start again or Redo 60s check.';
 
 export class SdkRunner {
   private readonly opts: SdkRunnerOptions;
@@ -325,8 +221,11 @@ export class SdkRunner {
   private opChain: Promise<unknown> = Promise.resolve();
   private sessionApiKey: string | null = null;
   private storedApiKey: string | null = null;
-  private logListener: SdkLogListener | null = null;
-  private lastLogErrorAtMs = 0;
+  // Pure-JS "no samples" watchdog (no native fd/pipe interception).
+  private watchdogTimer: ReturnType<typeof setTimeout> | null = null;
+  private firstAcceptedFrameAtMs: number | null = null;
+  private metricsReceived = 0;
+  private watchdogFired = false;
 
   constructor(opts: SdkRunnerOptions) {
     this.opts = opts;
@@ -444,32 +343,50 @@ export class SdkRunner {
     this.opts.onError?.(error);
   }
 
-  private watchSdkLogs(): void {
-    startSdkLogCapture();
-    if (this.logListener) return;
-    this.logListener = (kind: string) => {
-      if (!this.sessionActive) return;
-      const now = Date.now();
-      if (now - this.lastLogErrorAtMs < 5000) return; // collapse repeated log lines
-      this.lastLogErrorAtMs = now;
-      this.emitError({
-        code: null,
-        codeName: null,
-        retryable: true,
-        source: 'sdk',
-        message:
-          kind === 'timeout'
-            ? describeSdkError(null, 'Connection timed out')
-            : 'Presage could not authorize this session — check your internet connection and API key, then click Start again.',
-      });
-    };
-    sdkLogListeners.add(this.logListener);
+  /**
+   * Pure TypeScript/JavaScript watchdog. If the camera has been feeding frames
+   * to SmartSpectra for NO_SAMPLES_WATCHDOG_MS and not a single metrics packet
+   * has come back, Presage's cloud authorization most likely timed out or
+   * failed on this network (the native SDK does not always emit an 'error'
+   * event in that case). Surface one plain-English, retryable error.
+   */
+  private armNoSamplesWatchdog(): void {
+    this.clearNoSamplesWatchdog();
+    this.watchdogTimer = setTimeout(() => this.checkNoSamples(), NO_SAMPLES_WATCHDOG_MS);
+    // Never keep the process alive just for the watchdog.
+    (this.watchdogTimer as unknown as { unref?: () => void }).unref?.();
   }
 
-  private unwatchSdkLogs(): void {
-    if (!this.logListener) return;
-    sdkLogListeners.delete(this.logListener);
-    this.logListener = null;
+  private clearNoSamplesWatchdog(): void {
+    if (this.watchdogTimer !== null) {
+      clearTimeout(this.watchdogTimer);
+      this.watchdogTimer = null;
+    }
+  }
+
+  private checkNoSamples(): void {
+    this.watchdogTimer = null;
+    if (!this.sessionActive || this.watchdogFired || this.metricsReceived > 0) return;
+    if (this.firstAcceptedFrameAtMs === null || this.framesAccepted === 0) {
+      // Camera has not delivered frames yet; keep waiting rather than blaming the network.
+      this.watchdogTimer = setTimeout(() => this.checkNoSamples(), NO_SAMPLES_WATCHDOG_MS);
+      (this.watchdogTimer as unknown as { unref?: () => void }).unref?.();
+      return;
+    }
+    const streamingMs = Date.now() - this.firstAcceptedFrameAtMs;
+    if (streamingMs < NO_SAMPLES_WATCHDOG_MS) {
+      this.watchdogTimer = setTimeout(() => this.checkNoSamples(), NO_SAMPLES_WATCHDOG_MS - streamingMs + 50);
+      (this.watchdogTimer as unknown as { unref?: () => void }).unref?.();
+      return;
+    }
+    this.watchdogFired = true;
+    this.emitError({
+      code: null,
+      codeName: null,
+      retryable: true,
+      source: 'sdk',
+      message: NO_SAMPLES_MESSAGE,
+    });
   }
 
   // --- session control -------------------------------------------------------
@@ -478,7 +395,7 @@ export class SdkRunner {
     const current = this.sdk;
     this.sdk = null;
     this.sessionActive = false;
-    this.unwatchSdkLogs();
+    this.clearNoSamplesWatchdog();
     if (!current) return;
     try {
       await current.stopAsync();
@@ -517,6 +434,9 @@ export class SdkRunner {
       this.lastTimestampUs = 0n;
       this.validationCode = null;
       this.validationHint = null;
+      this.firstAcceptedFrameAtMs = null;
+      this.metricsReceived = 0;
+      this.watchdogFired = false;
 
       try {
         const instance = new sdkMod.SmartSpectraSDK({
@@ -537,6 +457,8 @@ export class SdkRunner {
           try {
             const decoded = sdkMod.decodeMetrics(buf) as RawMetrics;
             const metrics = normaliseMetrics(decoded ?? {}, num(ts) ?? 0);
+            this.metricsReceived += 1;
+            this.clearNoSamplesWatchdog();
             this.opts.onMetrics?.(metrics);
           } catch (err) {
             this.emitError(toSayItError(err, 'sdk'));
@@ -548,8 +470,7 @@ export class SdkRunner {
         instance.useCustomInput();
         this.sdk = instance;
         this.sessionActive = true;
-        this.lastLogErrorAtMs = 0;
-        this.watchSdkLogs();
+        this.armNoSamplesWatchdog();
         instance.start();
         this.emitStatus();
         return { ok: true };
@@ -614,6 +535,7 @@ export class SdkRunner {
       const accepted = this.sdk.sendFrame(data, width, height, stride, pixelFormat as never, Number(ts));
       if (accepted) {
         this.framesAccepted += 1;
+        if (this.firstAcceptedFrameAtMs === null) this.firstAcceptedFrameAtMs = Date.now();
         this.opts.onFrameAccepted?.(Date.now());
       } else this.framesRejected += 1;
       return { ok: true, accepted, timestampUs: Number(ts) };

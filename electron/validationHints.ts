@@ -133,17 +133,6 @@ export function describeSdkError(code: number | null | undefined, message: strin
   return msg || 'SmartSpectra reported a problem. Click Start again.';
 }
 
-/** True when a native SDK log line reports an authorization/network failure. */
-export function sdkLogIndicatesAuthFailure(line: string): boolean {
-  const lower = line.toLowerCase();
-  return (
-    lower.includes('metrics authorization failed') ||
-    lower.includes('operation_timedout') ||
-    /connection timed out after/.test(lower) ||
-    lower.includes('authentication failed')
-  );
-}
-
 export function mapSdkError(code: number | null | undefined): ErrorHint | null {
   if (code === null || code === undefined || !Number.isFinite(code)) return null;
   const c = Math.trunc(code);

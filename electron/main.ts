@@ -142,6 +142,7 @@ function registerIpc(): void {
     return backend().startSignalCheck();
   });
   ipcMain.handle(SAYIT_CHANNELS.stopSignalCheck, (e) => (fromOurWindow(e) ? backend().stopSignalCheck() : null));
+  ipcMain.handle(SAYIT_CHANNELS.resetSignalCheck, (e) => (fromOurWindow(e) ? backend().resetSignalCheck() : null));
 
   // Validation hints + pre-flight
   ipcMain.handle(SAYIT_CHANNELS.getValidationHints, (e) => (fromOurWindow(e) ? backend().getValidationHints() : []));

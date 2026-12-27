@@ -86,6 +86,10 @@ export default function App() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const saveTimerRef = useRef<number | null>(null);
+  // Which source drove the most recent Signal Check in this page view (for 1-click Redo).
+  const lastSignalCheckModeRef = useRef<'live' | 'replay' | null>(null);
+  const [signalCheckRanThisView, setSignalCheckRanThisView] = useState(false);
+  const [previousSignalCheckNote, setPreviousSignalCheckNote] = useState<string | null>(null);
 
   // Real client-side route navigation (History API on http/https, hash on file://)
   const navigateTo = useCallback((nextTab: NavTab) => {
@@ -185,7 +189,28 @@ export default function App() {
         setCategories(bank.categories);
         setTemplates(bank.questions);
         if (st) setSdkStatus(st);
-        if (rState) setRehearsalState(rState);
+        // A fresh page load / window reload always opens Signal Check at 0 / 60s.
+        // In Electron the backend process outlives a renderer reload, so an old
+        // finished check (60 / 60s) would otherwise be hydrated back in.
+        let hydrated = rState;
+        if (rState?.signalCheck) {
+          const prev = rState.signalCheck;
+          const wasRunning = rState.phase === 'signal_check';
+          if (wasRunning) {
+            await client.stopReplay().catch(() => null);
+            await client.stopSession().catch(() => null);
+          }
+          const cleared = await client.resetSignalCheck().catch(() => null);
+          if (cleared) hydrated = cleared;
+          const duration = prev.durationSeconds ?? 60;
+          const prevElapsed = Math.min(Math.round(prev.elapsedSeconds ?? 0), duration);
+          setPreviousSignalCheckNote(
+            prev.done
+              ? 'Your previous ' + duration + 's check finished (' + prevElapsed + ' / ' + duration + 's). This screen starts fresh at 0 / ' + duration + 's.'
+              : 'Your previous check was cleared on reload. This screen starts fresh at 0 / ' + duration + 's.',
+          );
+        }
+        if (hydrated) setRehearsalState(hydrated);
         if (rec) setRecordingStatus(rec);
 
         if (sessions.length > 0) {
@@ -389,6 +414,12 @@ export default function App() {
 
   const runLiveSignalCheck = async () => {
     setErrorMsg(null);
+    setPreviousSignalCheckNote(null);
+    lastSignalCheckModeRef.current = 'live';
+    setSignalCheckRanThisView(true);
+    // Always begin from a clean 0 / 60s, even if an earlier check is still shown.
+    const clearedBeforeLive = await client.resetSignalCheck().catch(() => null);
+    if (clearedBeforeLive) setRehearsalState(clearedBeforeLive);
     await client.stopReplay().catch(() => null);
     const started = await client.startSession();
     if (!started.ok) {
@@ -429,6 +460,11 @@ export default function App() {
 
   const handleStartReplaySignalCheck = async () => {
     setErrorMsg(null);
+    setPreviousSignalCheckNote(null);
+    lastSignalCheckModeRef.current = 'replay';
+    setSignalCheckRanThisView(true);
+    const clearedBeforeReplay = await client.resetSignalCheck().catch(() => null);
+    if (clearedBeforeReplay) setRehearsalState(clearedBeforeReplay);
     camera.stop();
     await client.stopSession().catch(() => null);
     const res = await client.startReplay({
@@ -443,6 +479,20 @@ export default function App() {
     setRehearsalState(st);
     const sdk = await client.getStatus().catch(() => null);
     if (sdk) setSdkStatus(sdk);
+  };
+
+  const handleRedoSignalCheck = async () => {
+    setErrorMsg(null);
+    camera.clearError();
+    // Stop whatever is running, clear the old result back to 0 / 60s, then start again.
+    const stopped = await client.stopSignalCheck().catch(() => null);
+    if (stopped) setRehearsalState(stopped);
+    await stopAllActive();
+    const cleared = await client.resetSignalCheck().catch(() => null);
+    if (cleared) setRehearsalState(cleared);
+    const mode = lastSignalCheckModeRef.current ?? (staticDemo ? 'replay' : 'live');
+    if (mode === 'replay') await handleStartReplaySignalCheck();
+    else await handleStartLiveSignalCheck();
   };
 
   const handleStopSignalCheck = async () => {
@@ -767,6 +817,10 @@ export default function App() {
               onStartLiveSignalCheck={handleStartLiveSignalCheck}
               onStartReplaySignalCheck={handleStartReplaySignalCheck}
               onStopSignalCheck={handleStopSignalCheck}
+              onRedoSignalCheck={handleRedoSignalCheck}
+              signalCheckRanThisView={signalCheckRanThisView}
+              previousSignalCheckNote={previousSignalCheckNote}
+              errorMsg={errorMsg}
               staticDemo={staticDemo}
             />
           )}

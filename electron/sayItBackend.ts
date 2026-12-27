@@ -342,6 +342,7 @@ export class SayItBackend {
     return this.publishState(this.engine.startSignalCheck(Date.now()));
   }
   stopSignalCheck() { return this.publishState(this.engine.stopSignalCheck(this.engineNow())); }
+  resetSignalCheck() { return this.publishState(this.engine.resetSignalCheck(this.engineNow())); }
 
   // --- numeric-only signal recorder -----------------------------------------
   listRecordings(): RecordingMetaInfo[] { return this.recorder.listRecordings(); }

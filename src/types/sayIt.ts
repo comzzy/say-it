@@ -513,6 +513,8 @@ export interface SayItBridge {
   resetRehearsal(): Promise<RehearsalState>;
   startSignalCheck(): Promise<RehearsalState>;
   stopSignalCheck(): Promise<RehearsalState>;
+  /** Clear the last signal check so Signal Check opens fresh at 0 / 60s (called on page load). */
+  resetSignalCheck(): Promise<RehearsalState>;
   onRehearsalState(cb: (state: RehearsalState) => void): () => void;
 
   // Visit Card
@@ -575,6 +577,7 @@ export const SAYIT_CHANNELS = {
   resetRehearsal: 'sayit:reset-rehearsal',
   startSignalCheck: 'sayit:start-signal-check',
   stopSignalCheck: 'sayit:stop-signal-check',
+  resetSignalCheck: 'sayit:reset-signal-check',
   rehearsalState: 'sayit:rehearsal-state',
   getVisitCardText: 'sayit:get-visit-card-text',
   getVisitCardHtml: 'sayit:get-visit-card-html',

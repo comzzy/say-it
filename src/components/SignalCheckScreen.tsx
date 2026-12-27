@@ -12,6 +12,10 @@ interface SignalCheckScreenProps {
   onStartLiveSignalCheck: () => Promise<void>;
   onStartReplaySignalCheck: () => Promise<void>;
   onStopSignalCheck: () => Promise<void>;
+  onRedoSignalCheck: () => Promise<void>;
+  signalCheckRanThisView?: boolean;
+  previousSignalCheckNote?: string | null;
+  errorMsg?: string | null;
   staticDemo?: boolean;
 }
 
@@ -22,10 +26,14 @@ export const SignalCheckScreen: React.FC<SignalCheckScreenProps> = ({
   onStartLiveSignalCheck,
   onStartReplaySignalCheck,
   onStopSignalCheck,
+  onRedoSignalCheck,
+  signalCheckRanThisView = false,
+  previousSignalCheckNote = null,
+  errorMsg = null,
   staticDemo = false,
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const [busy, setBusy] = useState<'live' | 'replay' | null>(null);
+  const [busy, setBusy] = useState<'live' | 'replay' | 'redo' | null>(null);
   const [privatePreview, setPrivatePreview] = usePrivatePreview();
 
   useEffect(() => {
@@ -56,6 +64,11 @@ export const SignalCheckScreen: React.FC<SignalCheckScreenProps> = ({
     sdkStatus?.validationHint ??
     'Face your camera in steady light, or run Signal Check with Judge Replay.';
 
+  const checkEnded = Boolean(check) && !isActive;
+  const showRedo =
+    busy === null &&
+    (Boolean(check?.done) || checkEnded || (Boolean(errorMsg) && signalCheckRanThisView));
+
   const elapsed = Math.min(Math.round(check?.elapsedSeconds ?? 0), check?.durationSeconds ?? 60);
   const duration = check?.durationSeconds ?? 60;
   const fpsDisplay = check?.fps ?? sdkStatus?.fps ?? (camera.fps > 0 ? camera.fps : null);
@@ -64,6 +77,15 @@ export const SignalCheckScreen: React.FC<SignalCheckScreenProps> = ({
     setBusy('live');
     try {
       await onStartLiveSignalCheck();
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleRedo = async () => {
+    setBusy('redo');
+    try {
+      await onRedoSignalCheck();
     } finally {
       setBusy(null);
     }
@@ -138,6 +160,16 @@ export const SignalCheckScreen: React.FC<SignalCheckScreenProps> = ({
                   Stop Check
                 </button>
               )}
+              {showRedo && (
+                <button
+                  type="button"
+                  className="pill-btn pill-btn--primary"
+                  onClick={handleRedo}
+                  disabled={busy !== null}
+                >
+                  {busy === 'redo' ? 'Restarting…' : 'Redo 60s check ↺'}
+                </button>
+              )}
             </div>
 
             <div className="btn-row" style={{ gap: 8 }}>
@@ -150,6 +182,12 @@ export const SignalCheckScreen: React.FC<SignalCheckScreenProps> = ({
             <div className={bannerClass}>
               <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>{validationHint}</p>
             </div>
+
+            {previousSignalCheckNote && !check && (
+              <p className="muted-caption" style={{ margin: 0 }} role="note">
+                {previousSignalCheckNote}
+              </p>
+            )}
 
             {staticDemo && (
               <p className="muted-caption" style={{ margin: 0 }}>

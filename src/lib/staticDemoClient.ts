@@ -575,6 +575,7 @@ export class StaticDemoClient implements SayItBridge {
     return this.publishState(this.engine.startSignalCheck(this.engineNow()));
   };
   stopSignalCheck = async () => this.publishState(this.engine.stopSignalCheck(this.engineNow()));
+  resetSignalCheck = async () => this.publishState(this.engine.resetSignalCheck(this.engineNow()));
   onRehearsalState = (cb: Listener<RehearsalState>) => { this.stateListeners.add(cb); return () => { this.stateListeners.delete(cb); }; };
 
   // --- Visit Card ------------------------------------------------------------

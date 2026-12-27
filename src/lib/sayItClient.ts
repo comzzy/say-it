@@ -254,6 +254,7 @@ class WebSayItClient implements SayItApi {
   resetRehearsal = () => api<RehearsalState>('POST', '/api/rehearsal/reset', {});
   startSignalCheck = () => api<RehearsalState>('POST', '/api/signal-check/start', {});
   stopSignalCheck = () => api<RehearsalState>('POST', '/api/signal-check/stop', {});
+  resetSignalCheck = () => api<RehearsalState>('POST', '/api/signal-check/reset', {});
   onRehearsalState = (cb: Listener<RehearsalState>) => this.subscribe(this.stateListeners, cb);
 
   // Visit Card

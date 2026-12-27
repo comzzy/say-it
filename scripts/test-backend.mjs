@@ -284,6 +284,22 @@ describe('rehearsal engine', () => {
     assert.equal(s.phase, 'idle');
   });
 
+  test('resetSignalCheck clears a finished or running check back to a fresh 0 / 60s', () => {
+    const e = new RehearsalEngine();
+    e.startSignalCheck(0);
+    let r = feed(e, 0, 70_000);
+    let s = r.state;
+    assert.equal(s.signalCheck.done, true);
+    s = e.resetSignalCheck(71_000);
+    assert.equal(s.signalCheck, null, 'finished check forgotten');
+    assert.equal(s.phase, 'idle');
+    s = e.startSignalCheck(72_000);
+    assert.equal(s.signalCheck.elapsedSeconds, 0);
+    s = e.resetSignalCheck(80_000);
+    assert.equal(s.signalCheck, null, 'running check forgotten');
+    assert.equal(s.phase, 'idle', 'running check returns to the previous phase');
+  });
+
   test('signal check started mid-rehearsal returns to the rehearsal afterwards', () => {
     const e = new RehearsalEngine();
     const t = toUnlocked(e);

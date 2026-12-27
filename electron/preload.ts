@@ -33,6 +33,7 @@ const SAYIT_CHANNELS = {
   resetRehearsal: 'sayit:reset-rehearsal',
   startSignalCheck: 'sayit:start-signal-check',
   stopSignalCheck: 'sayit:stop-signal-check',
+  resetSignalCheck: 'sayit:reset-signal-check',
   rehearsalState: 'sayit:rehearsal-state',
   getVisitCardText: 'sayit:get-visit-card-text',
   getVisitCardHtml: 'sayit:get-visit-card-html',
@@ -112,6 +113,7 @@ const bridge: SayItBridge = {
   resetRehearsal: () => ipcRenderer.invoke(SAYIT_CHANNELS.resetRehearsal),
   startSignalCheck: () => ipcRenderer.invoke(SAYIT_CHANNELS.startSignalCheck),
   stopSignalCheck: () => ipcRenderer.invoke(SAYIT_CHANNELS.stopSignalCheck),
+  resetSignalCheck: () => ipcRenderer.invoke(SAYIT_CHANNELS.resetSignalCheck),
   onRehearsalState: (cb) => subscribe<RehearsalState>(SAYIT_CHANNELS.rehearsalState, cb),
 
   getVisitCardText: (sessionId: string) => ipcRenderer.invoke(SAYIT_CHANNELS.getVisitCardText, String(sessionId)),

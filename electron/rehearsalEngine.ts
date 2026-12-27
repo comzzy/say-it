@@ -216,6 +216,29 @@ export class RehearsalEngine {
     return this.getState(t);
   }
 
+  /**
+   * Forget the last signal check entirely (used when the window/page reloads)
+   * so Signal Check opens fresh at 0 / 60s. If a check is still running, the
+   * phase returns to whatever it was before the check. Rehearsal progress is
+   * otherwise untouched.
+   */
+  resetSignalCheck(nowMs?: number): RehearsalState {
+    const t = this.now(nowMs);
+    if (this.phase === 'signal_check') {
+      this.phase = this.phaseBeforeCheck === 'signal_check' ? 'idle' : this.phaseBeforeCheck;
+      if (this.phase === 'warming_up') this.warmupStartedAt = t;
+      if (this.phase === 'silent_settle') this.resetSettle();
+      if (this.phase === 'unlocked_speak') this.resetSpeaking();
+    }
+    this.phaseBeforeCheck = 'idle';
+    this.checkStartedAt = null;
+    this.checkEndedAt = null;
+    this.upperTrace = [];
+    this.lowerTrace = [];
+    this.checkPackets = 0;
+    return this.getState(t);
+  }
+
   /** Advance past the current question. Allowed from voiced_confirmed, or from any question phase with skip. */
   nextQuestion(nowMs?: number, options: { skip?: boolean } = {}): RehearsalState {
     const t = this.now(nowMs);

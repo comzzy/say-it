@@ -434,6 +434,7 @@ export class WebBridgeServer {
 
       if (route('POST', /^\/api\/signal-check\/start\/?$/)) return this.sendJson(res, 200, b.startSignalCheck());
       if (route('POST', /^\/api\/signal-check\/stop\/?$/)) return this.sendJson(res, 200, b.stopSignalCheck());
+      if (route('POST', /^\/api\/signal-check\/reset\/?$/)) return this.sendJson(res, 200, b.resetSignalCheck());
 
       if (route('POST', /^\/api\/sdk\/start\/?$/)) return this.sendJson(res, 200, await b.startSession());
       if (route('POST', /^\/api\/sdk\/stop\/?$/)) return this.sendJson(res, 200, await b.stopSession());
