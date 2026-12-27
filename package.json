@@ -1,0 +1,76 @@
+{
+  "name": "say-it",
+  "version": "0.1.0",
+  "description": "Say It \u2014 rehearse your hard questions before you walk into the clinic. Built for the DEV x Presage SmartSpectra SDK Challenge: Round Two.",
+  "private": true,
+  "main": "dist-electron/electron/main.js",
+  "scripts": {
+    "dev": "tsc -p tsconfig.electron.json && concurrently -k -n renderer,electron \"vite\" \"wait-on tcp:127.0.0.1:5173 && cross-env VITE_DEV_SERVER_URL=http://localhost:5173 electron .\"",
+    "build": "tsc --noEmit && tsc -p tsconfig.electron.json && vite build",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.electron.json --noEmit",
+    "verify:sdk": "node scripts/verify-sdk-load.mjs",
+    "start": "electron .",
+    "mac": "npm run build && electron-builder --mac",
+    "test:backend": "tsc -p tsconfig.electron.json && node --test scripts/test-backend.mjs scripts/test-web-bridge.mjs scripts/test-replay-and-hints.mjs",
+    "start:web": "tsc -p tsconfig.electron.json && node dist-electron/electron/webServer.js",
+    "dev:web": "npm run build && npm run start:web"
+  },
+  "build": {
+    "appId": "com.kane.sayit",
+    "productName": "Say It",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "package.json",
+      "data/**/*"
+    ],
+    "asarUnpack": [
+      "node_modules/@smartspectra/**/*",
+      "node_modules/koffi/**/*"
+    ],
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64"
+          ]
+        }
+      ],
+      "category": "public.app-category.healthcare-fitness",
+      "extendInfo": {
+        "NSCameraUsageDescription": "Say It uses your camera on this Mac to read breathing and talking signals while you rehearse your questions. Video is processed on-device and never stored or uploaded."
+      },
+      "extraResources": [
+        {
+          "from": "node_modules/@smartspectra/node-sdk-darwin-${arch}/",
+          "to": "smartspectra/"
+        }
+      ]
+    }
+  },
+  "dependencies": {
+    "@smartspectra/node-sdk": "^3.5.0",
+    "dotenv": "^18.0.10",
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/ws": "^8.18.2",
+    "@vitejs/plugin-react": "^6.4.0",
+    "concurrently": "^10.1.0",
+    "cross-env": "^10.1.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "wait-on": "^9.5.1"
+  }
+}
