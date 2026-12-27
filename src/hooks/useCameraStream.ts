@@ -13,9 +13,9 @@ export interface CameraStreamController {
   clearError: () => void;
 }
 
-const TARGET_FPS = 20;
+const TARGET_FPS = 30;
 const FRAME_INTERVAL_MS = Math.round(1000 / TARGET_FPS);
-const MAX_WIDTH = 640;
+const MAX_WIDTH = 480;
 
 function describeCameraError(err: unknown): string {
   if (typeof window !== 'undefined' && !window.isSecureContext && window.location.protocol === 'http:') {
