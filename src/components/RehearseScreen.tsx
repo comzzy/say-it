@@ -11,6 +11,7 @@ import type { CameraStreamController } from '../hooks/useCameraStream';
 import { BreathingWaveform } from './BreathingWaveform';
 import { Illustration } from './Illustration';
 import { Reveal } from '../hooks/useRevealOnScroll';
+import { PrivateCameraTile, usePrivatePreview } from './PrivateCameraTile';
 
 interface RehearseScreenProps {
   session: RehearsalSession | null;
@@ -59,6 +60,7 @@ export const RehearseScreen: React.FC<RehearseScreenProps> = ({
 }) => {
   const videoPreviewRef = useRef<HTMLVideoElement | null>(null);
   const [busy, setBusy] = useState<'live' | 'replay' | 'record' | null>(null);
+  const [privatePreview, setPrivatePreview] = usePrivatePreview();
 
   useEffect(() => {
     const el = videoPreviewRef.current;
@@ -181,7 +183,11 @@ export const RehearseScreen: React.FC<RehearseScreenProps> = ({
               <span className="muted-caption">Numeric trace · No video</span>
             </div>
           ) : camera.stream ? (
-            <video ref={videoPreviewRef} className="camera-video" muted playsInline />
+            <PrivateCameraTile
+              videoRef={videoPreviewRef}
+              privatePreview={privatePreview}
+              onChangePrivatePreview={setPrivatePreview}
+            />
           ) : (
             <div className="camera-placeholder">
               <span className="badge">Camera Off</span>

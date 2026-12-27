@@ -31,6 +31,7 @@ import type {
   SayItStatus,
   TraceSample,
 } from '../src/types/sayIt';
+import { describeSdkError } from './validationHints';
 
 // ---------------------------------------------------------------------------
 // SDK loading (lazy + guarded so the app/server still opens if the native runtime fails)
@@ -109,11 +110,15 @@ export function toSayItError(err: unknown, source: SayItError['source']): SayItE
     codeName: typeof code === 'number'
       ? enumName(sdkMod?.SmartSpectraErrorCode as unknown as Record<string, number>, code)
       : null,
-    message: e?.message ?? String(err),
+    message:
+      source === 'sdk' || source === 'start'
+        ? describeSdkError(typeof code === 'number' ? code : null, e?.message ?? String(err))
+        : (e?.message ?? String(err)),
     retryable: !!e?.retryable,
     source,
   };
 }
+
 
 function num(v: unknown): number | null {
   if (v === null || v === undefined) return null;
@@ -195,6 +200,118 @@ export interface SdkRunnerOptions extends SdkRunnerEvents {
 
 type SdkInstance = InstanceType<SdkModule['SmartSpectraSDK']>;
 
+
+// ---------------------------------------------------------------------------
+// Native log capture.
+//
+// When Presage authorization fails or times out, the native SDK writes lines
+// such as "Connection timed out after 3002 milliseconds" and
+// "Metrics authorization failed" straight to file descriptor 2. Those writes
+// bypass process.stderr.write, and the SDK does not always deliver an 'error'
+// event, so the UI would otherwise sit on "Waiting for the camera signal".
+//
+// We duplicate the real stderr, point fd 2 at a pipe, and run a small reader
+// thread that copies every byte back to the real stderr unchanged while
+// scanning for those phrases. Only a match signal is reported back to JS;
+// log text is never forwarded to the UI and nothing is written to disk.
+// ---------------------------------------------------------------------------
+
+type SdkLogListener = (kind: string) => void;
+const sdkLogListeners = new Set<SdkLogListener>();
+let sdkLogCaptureStarted = false;
+
+const STDERR_READER_SOURCE = `
+const { parentPort, workerData } = require('node:worker_threads');
+const fs = require('node:fs');
+const readFd = workerData.readFd;
+const outFd = workerData.outFd;
+const buf = Buffer.alloc(16384);
+let tail = '';
+const matches = (text) => {
+  const lower = text.toLowerCase();
+  return (
+    lower.includes('metrics authorization failed') ||
+    lower.includes('operation_timedout') ||
+    lower.includes('connection timed out after') ||
+    lower.includes('authentication failed')
+  );
+};
+for (;;) {
+  let n = 0;
+  try {
+    n = fs.readSync(readFd, buf, 0, buf.length, null);
+  } catch (err) {
+    if (err && (err.code === 'EAGAIN' || err.code === 'EINTR')) continue;
+    break;
+  }
+  if (n <= 0) break;
+  let off = 0;
+  while (off < n) {
+    try {
+      off += fs.writeSync(outFd, buf, off, n - off);
+    } catch {
+      off = n;
+    }
+  }
+  const text = tail + buf.toString('utf8', 0, n);
+  if (matches(text)) parentPort.postMessage(text.toLowerCase().includes('timed out') || text.toLowerCase().includes('timedout') ? 'timeout' : 'auth-failure');
+  tail = text.slice(-256);
+}
+`;
+
+function startSdkLogCapture(): void {
+  if (sdkLogCaptureStarted) return;
+  sdkLogCaptureStarted = true;
+  if (process.platform !== 'darwin' && process.platform !== 'linux') return;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const koffi = require('koffi') as typeof import('koffi');
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { Worker } = require('node:worker_threads') as typeof import('node:worker_threads');
+    const libc = koffi.load(process.platform === 'darwin' ? '/usr/lib/libSystem.B.dylib' : 'libc.so.6');
+    const dup = libc.func('int dup(int fd)');
+    const dup2 = libc.func('int dup2(int fd, int fd2)');
+    const closeFd = libc.func('int close(int fd)');
+    const pipeFn = libc.func('int pipe(int *fds)');
+
+    const savedStderr: number = dup(2);
+    if (savedStderr < 0) return;
+    // koffi only writes back through allocated buffers, not plain JS arrays.
+    const fdsBuf = koffi.alloc('int', 2);
+    if (pipeFn(fdsBuf) !== 0) {
+      closeFd(savedStderr);
+      return;
+    }
+    const fds = Array.from(koffi.decode(fdsBuf, 'int', 2) as ArrayLike<number>);
+    const [readFd, writeFd] = fds;
+    if (dup2(writeFd, 2) < 0) {
+      closeFd(readFd);
+      closeFd(writeFd);
+      closeFd(savedStderr);
+      return;
+    }
+    closeFd(writeFd);
+
+    const worker = new Worker(STDERR_READER_SOURCE, {
+      eval: true,
+      workerData: { readFd, outFd: savedStderr },
+    });
+    worker.on('message', (kind: string) => {
+      for (const listener of sdkLogListeners) {
+        try {
+          listener(kind);
+        } catch {
+          /* listener errors must not break logging */
+        }
+      }
+    });
+    worker.on('error', () => {});
+    worker.unref();
+  } catch {
+    /* If capture is unavailable, SDK 'error' events still reach the UI. */
+  }
+}
+
 export class SdkRunner {
   private readonly opts: SdkRunnerOptions;
   private sdk: SdkInstance | null = null;
@@ -208,6 +325,8 @@ export class SdkRunner {
   private opChain: Promise<unknown> = Promise.resolve();
   private sessionApiKey: string | null = null;
   private storedApiKey: string | null = null;
+  private logListener: SdkLogListener | null = null;
+  private lastLogErrorAtMs = 0;
 
   constructor(opts: SdkRunnerOptions) {
     this.opts = opts;
@@ -325,12 +444,41 @@ export class SdkRunner {
     this.opts.onError?.(error);
   }
 
+  private watchSdkLogs(): void {
+    startSdkLogCapture();
+    if (this.logListener) return;
+    this.logListener = (kind: string) => {
+      if (!this.sessionActive) return;
+      const now = Date.now();
+      if (now - this.lastLogErrorAtMs < 5000) return; // collapse repeated log lines
+      this.lastLogErrorAtMs = now;
+      this.emitError({
+        code: null,
+        codeName: null,
+        retryable: true,
+        source: 'sdk',
+        message:
+          kind === 'timeout'
+            ? describeSdkError(null, 'Connection timed out')
+            : 'Presage could not authorize this session — check your internet connection and API key, then click Start again.',
+      });
+    };
+    sdkLogListeners.add(this.logListener);
+  }
+
+  private unwatchSdkLogs(): void {
+    if (!this.logListener) return;
+    sdkLogListeners.delete(this.logListener);
+    this.logListener = null;
+  }
+
   // --- session control -------------------------------------------------------
 
   private async destroySdk(): Promise<void> {
     const current = this.sdk;
     this.sdk = null;
     this.sessionActive = false;
+    this.unwatchSdkLogs();
     if (!current) return;
     try {
       await current.stopAsync();
@@ -398,9 +546,11 @@ export class SdkRunner {
           this.emitError(toSayItError({ code, message, retryable }, 'sdk'));
         });
         instance.useCustomInput();
-        instance.start();
         this.sdk = instance;
         this.sessionActive = true;
+        this.lastLogErrorAtMs = 0;
+        this.watchSdkLogs();
+        instance.start();
         this.emitStatus();
         return { ok: true };
       } catch (err) {

@@ -2137,3 +2137,119 @@ textarea {
   .brand-pill { padding: 0 14px 0 7px; gap: 7px; }
 }
 
+
+/* =========================================================================
+   Private Preview shield (camera tile) & Key Saved confirmation
+   ========================================================================= */
+.camera-frame {
+  position: relative;
+}
+
+.camera-video--shielded {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.private-shield {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 12px;
+  text-align: center;
+  /* Fully opaque: face, clothes and room never show through. */
+  background:
+    radial-gradient(120% 90% at 50% 0%, #ffffff 0%, rgba(255, 255, 255, 0) 60%),
+    linear-gradient(160deg, var(--sage) 0%, #eef8f3 55%, #f7f4ea 100%);
+  color: var(--ink);
+}
+
+.private-shield__status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.private-shield__dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--sage-ink);
+  box-shadow: 0 0 0 0 rgba(31, 92, 73, 0.45);
+  animation: private-shield-pulse 2.4s ease-out infinite;
+}
+
+@keyframes private-shield-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(31, 92, 73, 0.45); }
+  70% { box-shadow: 0 0 0 8px rgba(31, 92, 73, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(31, 92, 73, 0); }
+}
+
+.private-shield__title {
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: -0.01em;
+}
+
+.private-shield__caption {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--ink-soft);
+}
+
+.private-shield__toggle {
+  margin-top: 4px;
+  padding: 4px 11px;
+  border: 1.25px solid var(--ink);
+  border-radius: 999px;
+  background: #ffffff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.private-shield__toggle:hover {
+  background: var(--sage);
+}
+
+.private-shield__toggle--floating {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 2;
+  margin-top: 0;
+  background: rgba(255, 255, 255, 0.92);
+}
+
+.key-saved-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 8px 14px;
+  border: 1.5px solid var(--sage-ink);
+  border-radius: 999px;
+  background: var(--sage);
+  color: var(--sage-ink);
+  font-size: 13.5px;
+  font-weight: 700;
+  animation: key-saved-in 320ms ease-out both;
+}
+
+.key-saved-pill__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--sage-ink);
+}
+
+@keyframes key-saved-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}

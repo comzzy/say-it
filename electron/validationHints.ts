@@ -105,6 +105,45 @@ const ERROR_HINTS: Record<number, Omit<ErrorHint, 'code'>> = {
   14: { name: 'kSustainedLowFrameRate', severity: 'blocking', hint: 'The frame rate stayed too low, so SmartSpectra ended the session. Close other apps using the camera or the processor, then start again.' },
 };
 
+/**
+ * Plain-English rewrite of an SDK error for the renderer banner.
+ * Network/authorization timeouts are logged by the native SDK with messages
+ * such as "Connection timed out after 3002 milliseconds" or
+ * "Metrics authorization failed"; users should see what to do instead.
+ */
+export const PRESAGE_TIMEOUT_MESSAGE =
+  'Presage authorization timed out — check your internet connection and click Start again.';
+
+export function describeSdkError(code: number | null | undefined, message: string | null | undefined): string {
+  const msg = (message ?? '').trim();
+  const lower = msg.toLowerCase();
+  const timedOut =
+    /timed?\s*out|timeout|operation_timedout|deadline exceeded|could not resolve|connection (refused|failure|reset)/.test(lower);
+  if (timedOut || code === 5) {
+    if (timedOut) return PRESAGE_TIMEOUT_MESSAGE;
+    return 'Could not reach Presage to authorize your API key — check your internet connection and click Start again.';
+  }
+  if (/metrics authorization failed|authorization failed|authentication failed|graph cannot proceed without authorization/.test(lower)) {
+    return 'Presage could not authorize this session — check your internet connection and API key, then click Start again.';
+  }
+  if (code === 2 || code === 13) {
+    const hint = mapSdkError(code);
+    if (hint) return hint.hint;
+  }
+  return msg || 'SmartSpectra reported a problem. Click Start again.';
+}
+
+/** True when a native SDK log line reports an authorization/network failure. */
+export function sdkLogIndicatesAuthFailure(line: string): boolean {
+  const lower = line.toLowerCase();
+  return (
+    lower.includes('metrics authorization failed') ||
+    lower.includes('operation_timedout') ||
+    /connection timed out after/.test(lower) ||
+    lower.includes('authentication failed')
+  );
+}
+
 export function mapSdkError(code: number | null | undefined): ErrorHint | null {
   if (code === null || code === undefined || !Number.isFinite(code)) return null;
   const c = Math.trunc(code);

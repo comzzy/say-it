@@ -39,6 +39,8 @@ export const ConsentPrivacyScreen: React.FC<ConsentPrivacyScreenProps> = ({
   const [keyBusy, setKeyBusy] = useState(false);
   const [keyNotice, setKeyNotice] = useState<string | null>(null);
   const [confirmWipe, setConfirmWipe] = useState(false);
+  const [savedConfirmation, setSavedConfirmation] = useState<string | null>(null);
+  const [replaceKeyOpen, setReplaceKeyOpen] = useState(false);
   const [busyAction, setBusyAction] = useState<'agree' | 'replay' | 'wipe' | null>(null);
 
   const handleAgree = async () => {
@@ -67,10 +69,23 @@ export const ConsentPrivacyScreen: React.FC<ConsentPrivacyScreenProps> = ({
     }
     setKeyBusy(true);
     setKeyNotice(null);
+    setSavedConfirmation(null);
     try {
       const res = await onSaveApiKey(trimmed, mode);
-      setKeyNotice(res.message);
-      if (res.ok) setApiKeyInput('');
+      if (res.ok) {
+        setApiKeyInput('');
+        setReplaceKeyOpen(false);
+        setSavedConfirmation(
+          mode === 'secure'
+            ? 'Key Saved ✓ — Encrypted in OS Keychain'
+            : mode === 'env'
+              ? 'Key Saved ✓ — Saved to local .env file'
+              : 'Key Saved ✓ — Kept in memory for this run only',
+        );
+        setKeyNotice(null);
+      } else {
+        setKeyNotice(res.message);
+      }
     } finally {
       setKeyBusy(false);
     }
@@ -82,6 +97,8 @@ export const ConsentPrivacyScreen: React.FC<ConsentPrivacyScreenProps> = ({
     try {
       const res = await onRemoveSavedKey();
       setKeyNotice(res.message);
+      setSavedConfirmation(null);
+      setReplaceKeyOpen(false);
     } finally {
       setKeyBusy(false);
     }
@@ -100,6 +117,14 @@ export const ConsentPrivacyScreen: React.FC<ConsentPrivacyScreenProps> = ({
 
   const apiKeySet = Boolean(config?.apiKeySet);
   const apiKeySource = config?.apiKeySource ?? 'none';
+  // Hide the paste field once a key is configured, unless the user chooses Replace Key.
+  const showKeyInput = !apiKeySet || replaceKeyOpen;
+  const existingKeyLabel =
+    apiKeySource === 'encrypted'
+      ? 'Key Saved ✓ — Encrypted in OS Keychain'
+      : apiKeySource === 'env'
+        ? 'Key Saved ✓ — Loaded from environment'
+        : 'Key Saved ✓ — Kept in memory for this run only';
 
   return (
     <section aria-labelledby="consent-hero-heading" className="home-stack">
@@ -266,9 +291,17 @@ export const ConsentPrivacyScreen: React.FC<ConsentPrivacyScreenProps> = ({
                     <strong>{isElectron ? 'Desktop Electron' : 'Web'}</strong>
                   </p>
 
+                  {(savedConfirmation || apiKeySet) && (
+                    <p role="status" aria-live="polite" className="key-saved-pill">
+                      <span className="key-saved-pill__dot" aria-hidden="true" />
+                      <span>{savedConfirmation ?? existingKeyLabel}</span>
+                    </p>
+                  )}
+
+                  {showKeyInput && (
                   <div className="field-group" style={{ marginBottom: 12 }}>
                     <label htmlFor="sayit-api-key" className="field-label">
-                      Set or Replace API Key
+                      {apiKeySet ? 'Replace API Key' : 'Set API Key'}
                     </label>
                     <input
                       id="sayit-api-key"
@@ -280,8 +313,23 @@ export const ConsentPrivacyScreen: React.FC<ConsentPrivacyScreenProps> = ({
                       autoComplete="off"
                     />
                   </div>
+                  )}
 
                   <div className="btn-row">
+                    {!showKeyInput && (
+                      <button
+                        type="button"
+                        className="pill-btn pill-btn--sm"
+                        onClick={() => {
+                          setReplaceKeyOpen(true);
+                          setSavedConfirmation(null);
+                        }}
+                        disabled={keyBusy}
+                      >
+                        Replace Key
+                      </button>
+                    )}
+                    {showKeyInput && (<>
                     {keyVault?.available ? (
                       <button
                         type="button"
@@ -310,6 +358,21 @@ export const ConsentPrivacyScreen: React.FC<ConsentPrivacyScreenProps> = ({
                     >
                       This Run Only
                     </button>
+
+                    </>)} 
+                    {showKeyInput && apiKeySet && replaceKeyOpen && (
+                      <button
+                        type="button"
+                        className="pill-btn pill-btn--sm"
+                        onClick={() => {
+                          setReplaceKeyOpen(false);
+                          setApiKeyInput('');
+                        }}
+                        disabled={keyBusy}
+                      >
+                        Cancel
+                      </button>
+                    )}
 
                     {apiKeySet && (
                       <button

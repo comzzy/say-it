@@ -3,6 +3,7 @@ import type { RehearsalState, SayItStatus } from '../types/sayIt';
 import type { CameraStreamController } from '../hooks/useCameraStream';
 import { BreathingWaveform } from './BreathingWaveform';
 import { Reveal } from '../hooks/useRevealOnScroll';
+import { PrivateCameraTile, usePrivatePreview } from './PrivateCameraTile';
 
 interface SignalCheckScreenProps {
   rehearsalState: RehearsalState | null;
@@ -25,6 +26,7 @@ export const SignalCheckScreen: React.FC<SignalCheckScreenProps> = ({
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [busy, setBusy] = useState<'live' | 'replay' | null>(null);
+  const [privatePreview, setPrivatePreview] = usePrivatePreview();
 
   useEffect(() => {
     const el = videoRef.current;
@@ -98,7 +100,11 @@ export const SignalCheckScreen: React.FC<SignalCheckScreenProps> = ({
                 <span className="muted-caption">No camera required</span>
               </div>
             ) : camera.stream ? (
-              <video ref={videoRef} className="camera-video" muted playsInline />
+              <PrivateCameraTile
+                videoRef={videoRef}
+                privatePreview={privatePreview}
+                onChangePrivatePreview={setPrivatePreview}
+              />
             ) : (
               <div className="camera-placeholder">
                 <span className="badge">Camera Off</span>
