@@ -24,6 +24,8 @@ interface RehearseScreenProps {
   recordingStatus: RecordingRunStatus | null;
   replaySpeed: ReplaySpeedOption;
   onChangeReplaySpeed: (speed: ReplaySpeedOption) => void;
+  replayRecordingId: string;
+  onChangeReplayRecording: (id: string) => void;
   onStartLiveRehearsal: () => Promise<void>;
   onStartJudgeReplay: (speed: ReplaySpeedOption) => Promise<void>;
   onStopAll: () => Promise<void>;
@@ -37,6 +39,19 @@ interface RehearseScreenProps {
 
 const SPEED_OPTIONS: ReplaySpeedOption[] = [1, 2, 4];
 
+const REPLAY_TRACES: { id: string; label: string; title: string }[] = [
+  {
+    id: 'sample-rehearsal',
+    label: 'Guided sample (full rehearsal)',
+    title: 'Bundled guided sample trace: warm-up, settle, speak and Voiced ✓',
+  },
+  {
+    id: 'live-macbook-2026-12-27',
+    label: 'Live MacBook Air trace',
+    title: 'Real live SmartSpectra numeric trace recorded on the MacBook Air on 27 Dec 2026',
+  },
+];
+
 export const RehearseScreen: React.FC<RehearseScreenProps> = ({
   session,
   rehearsalState,
@@ -48,6 +63,8 @@ export const RehearseScreen: React.FC<RehearseScreenProps> = ({
   recordingStatus,
   replaySpeed,
   onChangeReplaySpeed,
+  replayRecordingId,
+  onChangeReplayRecording,
   onStartLiveRehearsal,
   onStartJudgeReplay,
   onStopAll,
@@ -190,7 +207,11 @@ export const RehearseScreen: React.FC<RehearseScreenProps> = ({
             <div className="camera-placeholder camera-placeholder--replay">
               <Illustration name="speak" decorative className="replay-illo" />
               <span className="badge badge--sky">Replay Mode</span>
-              <span className="muted-caption">Numeric trace · No video</span>
+              <span className="muted-caption">
+                {sdkStatus?.replay?.recordingId === 'live-macbook-2026-12-27'
+                  ? 'Live MacBook Air trace · Numeric only · No video'
+                  : 'Numeric trace · No video'}
+              </span>
             </div>
           ) : camera.stream ? (
             <PrivateCameraTile
@@ -295,6 +316,22 @@ export const RehearseScreen: React.FC<RehearseScreenProps> = ({
                       onClick={() => onChangeReplaySpeed(sp)}
                     >
                       {sp}x
+                    </button>
+                  ))}
+                </div>
+
+                <div className="btn-row" style={{ marginBottom: 18 }} role="group" aria-label="Judge Replay trace">
+                  <span className="step-kicker mono-metric">REPLAY TRACE</span>
+                  {REPLAY_TRACES.map((trace) => (
+                    <button
+                      key={trace.id}
+                      type="button"
+                      title={trace.title}
+                      aria-pressed={replayRecordingId === trace.id}
+                      className={`pill-btn pill-btn--xs${replayRecordingId === trace.id ? ' pill-btn--ink' : ''}`}
+                      onClick={() => onChangeReplayRecording(trace.id)}
+                    >
+                      {trace.label}
                     </button>
                   ))}
                 </div>

@@ -131,7 +131,7 @@ npm run start:web      # http://localhost:3443
 5. Open **Visit Card**. The voiced question is marked **Voiced ✓**. Use **Open Printable PDF / Share** to print or save as PDF, or **Copy as Text**.
 6. Press **Esc** at any time to stop a replay or the camera.
 
-The bundled trace (`data/recordings/sample-rehearsal.json`, `source: "sample"`) contains only numbers, booleans, timestamps and status codes. No video, images or pixels are ever saved.
+On **Rehearse**, use the **REPLAY TRACE** buttons to switch between the guided sample (`data/recordings/sample-rehearsal.json`, `source: "sample"`, the default full rehearsal) and my real live MacBook Air trace (`data/recordings/live-macbook-2026-12-27.json`, `source: "live"`). Both traces contain only numbers, booleans, timestamps and status codes. No video, images or pixels are ever saved.
 
 ### Track B: Live sensing (about 2 minutes, free Presage API key)
 
@@ -176,30 +176,49 @@ On the hosted Vercel demo, live camera buttons explain that live SmartSpectra se
 
 ## Experiment Results (MacBook M5 Air Live Validation)
 
-> **[PENDING LIVE MACBOOK RUN]** — paste the numbers from the 60-second Signal Check and a 5-question guided session on the MacBook M5 Air before submitting.
+All live runs below were done by me on my own **MacBook M5 Air** (`darwin-arm64`, Node 22, `@smartspectra/node-sdk@3.5.0`), sitting in front of the built-in webcam with the **Private Preview** shield on, so my face was never shown on screen. Every number in the trace table is read directly from the saved file.
 
 ### 60-second live Signal Check
 
+On 27 December 2026 the live 60-second Signal Check ran all the way to **`60 / 60s ✓`**, ending on *"Looks good. Your face and chest are in view and the signal is clear."*
+
 | Measurement | Result |
 | --- | --- |
-| Average camera FPS | [PENDING LIVE MACBOOK RUN] |
-| Packets received | [PENDING LIVE MACBOOK RUN] |
-| Breathing rate range (breaths/min) | [PENDING LIVE MACBOOK RUN] |
-| Breathing confidence (median) | [PENDING LIVE MACBOOK RUN] |
-| Pulse rate range (bpm) | [PENDING LIVE MACBOOK RUN] |
-| Validation hints triggered | [PENDING LIVE MACBOOK RUN] |
+| Signal Check progress | `60 / 60s ✓` (completed) |
+| Breathing rate shown at completion | 14.0 breaths/min |
+| Pulse shown at completion | 95 bpm |
+| Upper (chest) breathing waveform | Active |
+| Lower (abdomen) breathing waveform | Active |
+| Private Preview shield | On |
 
-### 5-question guided rehearsal
+### Live rehearsal trace: `data/recordings/live-macbook-2026-12-27.json`
 
-| Question | Settle time (s) | Baseline breathing (breaths/min) | Pulse shift while speaking (bpm) | Voiced ✓ | Attempts |
-| --- | --- | --- | --- | --- | --- |
-| 1 | [PENDING LIVE MACBOOK RUN] | [PENDING LIVE MACBOOK RUN] | [PENDING LIVE MACBOOK RUN] | [PENDING LIVE MACBOOK RUN] | [PENDING LIVE MACBOOK RUN] |
-| 2 | [PENDING LIVE MACBOOK RUN] | [PENDING LIVE MACBOOK RUN] | [PENDING LIVE MACBOOK RUN] | [PENDING LIVE MACBOOK RUN] | [PENDING LIVE MACBOOK RUN] |
-| 3 | [PENDING LIVE MACBOOK RUN] | [PENDING LIVE MACBOOK RUN] | [PENDING LIVE MACBOOK RUN] | [PENDING LIVE MACBOOK RUN] | [PENDING LIVE MACBOOK RUN] |
-| 4 | [PENDING LIVE MACBOOK RUN] | [PENDING LIVE MACBOOK RUN] | [PENDING LIVE MACBOOK RUN] | [PENDING LIVE MACBOOK RUN] | [PENDING LIVE MACBOOK RUN] |
-| 5 | [PENDING LIVE MACBOOK RUN] | [PENDING LIVE MACBOOK RUN] | [PENDING LIVE MACBOOK RUN] | [PENDING LIVE MACBOOK RUN] | [PENDING LIVE MACBOOK RUN] |
+While rehearsing, I turned on **Record Trace** and saved a real live SmartSpectra numeric trace (206 KB, `source: "live"`, `numericOnly: true`). It holds numbers, booleans, timestamps and status codes only: no video, no images, and no personal details or local file paths.
 
----
+| Measurement | Value in the saved trace |
+| --- | --- |
+| Recording started | 27 Dec 2026, 16:59:31 WAT (15:59:31 UTC) |
+| Ticks (metrics packets) | 473 |
+| Recorded duration (`durationMs`) | 95,445 ms (95.4 s) from **Record Trace** start to stop |
+| Span of the saved ticks | 449 ms → 16,185 ms (15.7 s of continuous packets) |
+| Packet rate across the tick span | 30.0 packets/s (median gap 33 ms, largest gap 66 ms) |
+| Breathing rate readings | 3 readings: 14.91, 27.96 and 26.16 breaths/min (min 14.91, mean 23.01, max 27.96); marked not stable, confidence 0 |
+| Pulse rate readings | None saved (every `pulseRate` value is `null`) |
+| Upper (chest) waveform | 330 samples across 326 ticks |
+| Lower (abdomen) waveform | 328 samples across 324 ticks |
+| Talking detected | `true` on 72 of 473 ticks |
+| Validation status | `0` (`kOk`) on 329 ticks; `7` (`kChestNotVisible`) on the first 144 ticks (0.4 s to 5.2 s), before the framing settled |
+
+What this trace honestly shows: SmartSpectra streamed both breathing waveforms at about 30 packets per second, and it produced three breathing-rate readings near the end of the stream. It does not contain pulse readings, and it does not cover a full settle → speak → **Voiced ✓** rehearsal. That is why the bundled guided sample (`data/recordings/sample-rehearsal.json`) stays the default for the full 4-phase Judge Replay, and the real live MacBook trace is offered next to it as a second, selectable replay trace.
+
+### Judge Replay traces
+
+On **Rehearse**, the **REPLAY TRACE** buttons let you choose which bundled numeric trace **1-Click Judge Replay** plays:
+
+- **Guided sample (full rehearsal)** (default): `data/recordings/sample-rehearsal.json`, a 46 s guided trace that drives the real engine through warm-up → silent settle → speak → **VOICED ✓**.
+- **Live MacBook Air trace**: `data/recordings/live-macbook-2026-12-27.json`, my real live SmartSpectra recording, replayed through the same engine with its real waveforms and status codes.
+
+Both traces work on https://say-it.vercel.app with no camera and no API key, and in the desktop app and local web bridge.
 
 ## Architecture
 
@@ -222,7 +241,8 @@ Renderer (React + Vite)
 - `src/` — React screens: Home (Privacy & Consent), Prepare, Rehearse, Signal Check, Visit Card, plus the logo and rehearsal timeline components.
 - `src/lib/staticDemoClient.ts` — browser-only fallback for static hosts.
 - `electron/` — main process, preload, shared backend, web bridge.
-- `data/recordings/sample-rehearsal.json` — bundled numeric sample trace for Replay Mode.
+- `data/recordings/sample-rehearsal.json` — bundled numeric guided sample trace for the full 4-phase Replay Mode (default).
+- `data/recordings/live-macbook-2026-12-27.json` — real live SmartSpectra numeric trace recorded on the MacBook Air, selectable in Judge Replay.
 
 ## Scripts
 

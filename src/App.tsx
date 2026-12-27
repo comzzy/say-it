@@ -80,6 +80,7 @@ export default function App() {
   const [sdkStatus, setSdkStatus] = useState<SayItStatus | null>(null);
   const [recordingStatus, setRecordingStatus] = useState<RecordingRunStatus | null>(null);
   const [replaySpeed, setReplaySpeed] = useState<ReplaySpeedOption>(2);
+  const [replayRecordingId, setReplayRecordingId] = useState<string>('sample-rehearsal');
   const [upperTrace, setUpperTrace] = useState<TraceSample[]>([]);
   const [lowerTrace, setLowerTrace] = useState<TraceSample[]>([]);
   const [savingSession, setSavingSession] = useState(false);
@@ -402,7 +403,7 @@ export default function App() {
     setLowerTrace([]);
     const activeSession = await ensureSessionSaved();
     const res = await client.startReplay({
-      recordingId: 'sample-rehearsal',
+      recordingId: replayRecordingId,
       speed,
       sessionId: activeSession.id,
     });
@@ -801,6 +802,8 @@ export default function App() {
               recordingStatus={recordingStatus}
               replaySpeed={replaySpeed}
               onChangeReplaySpeed={setReplaySpeed}
+              replayRecordingId={replayRecordingId}
+              onChangeReplayRecording={setReplayRecordingId}
               onStartLiveRehearsal={handleStartLiveRehearsal}
               onStartJudgeReplay={handleStartJudgeReplay}
               onStopAll={stopAllActive}

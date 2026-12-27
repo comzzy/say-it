@@ -44,6 +44,7 @@ import { QUESTION_BANK, findTemplate, getQuestionBank } from '../../electron/que
 import { evaluateFpsHealth, evaluatePreflight, listValidationHints, mapValidationStatus } from '../../electron/validationHints';
 import { buildVisitCardHtml, buildVisitCardText } from './visitCardTemplate';
 import sampleRecording from '../../data/recordings/sample-rehearsal.json';
+import liveMacbookRecording from '../../data/recordings/live-macbook-2026-12-27.json';
 
 export const STATIC_DEMO_LIVE_MESSAGE =
   'Live SmartSpectra webcam sensing runs locally in the desktop Electron app or with "npm run start:web" (free Presage API key). ' +
@@ -52,7 +53,6 @@ export const STATIC_DEMO_LIVE_MESSAGE =
 const STORE_KEY = 'say-it:static-demo:store:v1';
 const PRIVACY_VERSION = '1.0';
 const CATEGORIES: QuestionCategory[] = ['medication-safety', 'diagnosis-clarity', 'second-opinion', 'loved-one-advocacy', 'custom'];
-const SAMPLE_ID = 'sample-rehearsal';
 
 type Listener<T> = (payload: T) => void;
 
@@ -253,7 +253,14 @@ class BrowserStore {
 // ---------------------------------------------------------------------------
 
 type Sample = SignalRecordingInfo['samples'][number];
-const SAMPLE = sampleRecording as unknown as SignalRecordingInfo;
+const SAMPLE_RECORDING = sampleRecording as unknown as SignalRecordingInfo;
+const LIVE_MACBOOK_RECORDING = liveMacbookRecording as unknown as SignalRecordingInfo;
+/** Bundled traces available to Judge Replay in the static demo. The guided sample stays the default. */
+const BUNDLED_RECORDINGS: SignalRecordingInfo[] = [SAMPLE_RECORDING, LIVE_MACBOOK_RECORDING];
+function findBundledRecording(id: unknown): SignalRecordingInfo | null {
+  if (id === undefined || id === null || id === '') return SAMPLE_RECORDING;
+  return BUNDLED_RECORDINGS.find((r) => r.id === id) ?? null;
+}
 
 function metricsFromSample(s: Sample, atMs: number): SayItMetrics {
   const ts = s.relativeMs * 1000;
@@ -322,6 +329,7 @@ export class StaticDemoClient implements SayItBridge {
   private replayOriginWall = 0;
   private replayLastVirtual = 0;
   private replayTimer: ReturnType<typeof setInterval> | null = null;
+  private replayRecording: SignalRecordingInfo = SAMPLE_RECORDING;
 
   private engineNow(): number {
     return this.replayMode ? this.replayNow() : Date.now();
@@ -396,16 +404,16 @@ export class StaticDemoClient implements SayItBridge {
   private pump(): void {
     if (!this.replayActive) return;
     const elapsed = this.replayNow() - this.replayOriginVirtual;
-    const samples = SAMPLE.samples;
+    const samples = this.replayRecording.samples;
     while (this.replayIndex < samples.length && samples[this.replayIndex].relativeMs <= elapsed) {
       this.playSample(samples[this.replayIndex]);
     }
-    if (this.replayIndex >= samples.length && elapsed >= SAMPLE.durationMs) this.completeReplay();
+    if (this.replayIndex >= samples.length && elapsed >= this.replayRecording.durationMs) this.completeReplay();
   }
 
   private completeReplay(): void {
     if (!this.replayActive) return;
-    const end = this.replayOriginVirtual + SAMPLE.durationMs;
+    const end = this.replayOriginVirtual + this.replayRecording.durationMs;
     this.stopReplayTimer();
     this.replayActive = false;
     this.replayFinished = true;
@@ -425,23 +433,23 @@ export class StaticDemoClient implements SayItBridge {
   }
 
   private replayStatus(): ReplayStatusInfo {
-    const duration = this.replayStarted ? SAMPLE.durationMs : 0;
+    const duration = this.replayStarted ? this.replayRecording.durationMs : 0;
     const pos = this.replayStarted
       ? Math.max(0, Math.min(duration, (this.replayActive ? this.replayNow() : this.replayLastVirtual) - this.replayOriginVirtual))
       : 0;
     return {
       active: this.replayActive,
       finished: this.replayFinished,
-      recordingId: this.replayStarted ? SAMPLE.id : null,
-      label: this.replayStarted ? SAMPLE.label : null,
-      source: this.replayStarted ? SAMPLE.source : null,
-      note: this.replayStarted ? SAMPLE.note : null,
+      recordingId: this.replayStarted ? this.replayRecording.id : null,
+      label: this.replayStarted ? this.replayRecording.label : null,
+      source: this.replayStarted ? this.replayRecording.source : null,
+      note: this.replayStarted ? this.replayRecording.note : null,
       speed: this.replaySpeed,
       positionMs: Math.round(this.replayFinished ? duration : pos),
       durationMs: duration,
       progress: duration > 0 ? Math.min(1, Math.round(((this.replayFinished ? duration : pos) / duration) * 1000) / 1000) : (this.replayFinished ? 1 : 0),
       samplesPlayed: this.replayIndex,
-      sampleCount: this.replayStarted ? SAMPLE.samples.length : 0,
+      sampleCount: this.replayStarted ? this.replayRecording.samples.length : 0,
     };
   }
 
@@ -658,19 +666,22 @@ export class StaticDemoClient implements SayItBridge {
     return s.preflight ?? evaluatePreflight(s.validationCode, s.fps ?? null);
   };
 
-  // --- recordings (bundled sample only) --------------------------------------
-  listRecordings = async (): Promise<RecordingMetaInfo[]> => [{
-    id: SAMPLE.id,
-    label: SAMPLE.label,
-    source: SAMPLE.source,
-    note: SAMPLE.note,
-    createdAt: SAMPLE.createdAt,
-    durationMs: SAMPLE.durationMs,
-    sampleCount: SAMPLE.samples.length,
+  // --- recordings (bundled traces) --------------------------------------------
+  listRecordings = async (): Promise<RecordingMetaInfo[]> => BUNDLED_RECORDINGS.map((rec) => ({
+    id: rec.id,
+    label: rec.label,
+    source: rec.source,
+    note: rec.note,
+    createdAt: rec.createdAt,
+    durationMs: rec.durationMs,
+    sampleCount: rec.samples.length,
     bundled: true,
     numericOnly: true,
-  }];
-  getRecording = async (id: string) => (id === SAMPLE_ID || id === SAMPLE.id ? structuredClone(SAMPLE) : null);
+  }));
+  getRecording = async (id: string) => {
+    const rec = findBundledRecording(id);
+    return rec ? structuredClone(rec) : null;
+  };
   startRecording = async () => ({
     ok: false, recording: false, label: '', startedAtMs: 0,
     error: 'Recording a numeric trace needs the local desktop app or web bridge.',
@@ -682,14 +693,15 @@ export class StaticDemoClient implements SayItBridge {
   // --- Judge Replay Mode -----------------------------------------------------
   startReplay = async (options?: Parameters<SayItBridge['startReplay']>[0]) => {
     const o = options ?? {};
-    const recordingId = o.recordingId === undefined || o.recordingId === null || o.recordingId === '' ? SAMPLE_ID : o.recordingId;
-    if (recordingId !== SAMPLE_ID && recordingId !== SAMPLE.id) {
+    const chosen = findBundledRecording(o.recordingId);
+    if (!chosen) {
       return { ok: false, replay: this.replayStatus(), error: 'Recording not found.' };
     }
+    this.replayRecording = chosen;
     let questions = QUESTION_BANK.slice(0, 3).map((q, i) => ({
       id: q.id, text: q.prompt, category: q.category as RehearsalSession['questions'][number]['category'], isHardest: i === 0,
     }));
-    let sessionId = `replay:${SAMPLE.id}`;
+    let sessionId = `replay:${this.replayRecording.id}`;
     if (typeof o.sessionId === 'string' && o.sessionId) {
       const s = this.store.getSession(o.sessionId);
       if (!s) return { ok: false, replay: this.replayStatus(), error: 'Session not found.' };
@@ -723,7 +735,7 @@ export class StaticDemoClient implements SayItBridge {
     this.publishState(this.engine.startRehearsal(sessionId, questions, this.replayOriginVirtual));
 
     if (this.replaySpeed === 'instant') {
-      while (this.replayIndex < SAMPLE.samples.length) this.playSample(SAMPLE.samples[this.replayIndex]);
+      while (this.replayIndex < this.replayRecording.samples.length) this.playSample(this.replayRecording.samples[this.replayIndex]);
       this.completeReplay();
     } else {
       this.pump();
