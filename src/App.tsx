@@ -255,6 +255,10 @@ export default function App() {
     const offStatus = client.onStatus((st) => setSdkStatus(st));
 
     const offMetrics = client.onMetrics((m: SayItMetrics) => {
+      setErrorMsg(null);
+      setRecordingStatus((prev) =>
+        prev && prev.recording ? { ...prev, sampleCount: prev.sampleCount + 1 } : prev
+      );
       if (m.chestTrace && m.chestTrace.length > 0) {
         setUpperTrace((prev) => [...prev, ...m.chestTrace].slice(-MAX_TRACE_POINTS));
       }

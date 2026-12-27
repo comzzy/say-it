@@ -327,24 +327,36 @@ export const RehearseScreen: React.FC<RehearseScreenProps> = ({
                 <Illustration name="speak" decorative />
               </div>
             </div>
-          ) : phase === 'warming_up' && rehearsalState ? (
-            <div className="surface-card surface-card--sky phase-enter" key="phase-warming">
+          ) : phase === 'warming_up' && rehearsalState ? (() => {
+            const warmupDone =
+              rehearsalState.warmupSecondsRemaining <= 0 || rehearsalState.breathingWarmupComplete;
+            return (
+            <div
+              className={`surface-card ${warmupDone ? 'surface-card--sage' : 'surface-card--sky'} phase-enter`}
+              key="phase-warming"
+            >
               <div className="btn-row btn-row--between" style={{ marginBottom: 12 }}>
-                <span className="badge badge--sky">Phase 0 · SmartSpectra Warm-Up</span>
+                <span className={`badge ${warmupDone ? 'badge--sage' : 'badge--sky'}`}>
+                  {warmupDone ? 'Phase 0 · Calibration Complete ✓' : 'Phase 0 · SmartSpectra Warm-Up'}
+                </span>
                 <span className="mono-metric step-kicker">
-                  {Math.ceil(rehearsalState.warmupSecondsRemaining)}s left
+                  {warmupDone ? 'Done ✓' : `${Math.ceil(rehearsalState.warmupSecondsRemaining)}s left`}
                 </span>
               </div>
               <h2 className="section-heading" style={{ marginBottom: 8 }}>
-                Calibrating breathing &amp; pulse…
+                {warmupDone
+                  ? 'Calibration complete ✓ — locking steady breath'
+                  : 'Calibrating breathing & pulse…'}
               </h2>
               <p className="card-body-copy">
-                Sit comfortably facing the camera in steady light (~12s pulse lock, ~30s breathing stability).
+                {warmupDone
+                  ? 'Breathing and pulse calibration is done. Hold still and take one slow, steady breath so your first question unlocks.'
+                  : 'Sit comfortably facing the camera in steady light (~12s pulse lock, ~30s breathing stability).'}
               </p>
 
               <div className="progress-track" style={{ marginBottom: 16 }}>
                 <div
-                  className="progress-fill progress-fill--sky"
+                  className={`progress-fill ${warmupDone ? 'progress-fill--sage' : 'progress-fill--sky'}`}
                   style={{ width: `${Math.round(rehearsalState.warmupProgress * 100)}%` }}
                 />
               </div>
@@ -361,7 +373,8 @@ export const RehearseScreen: React.FC<RehearseScreenProps> = ({
                 </span>
               </div>
             </div>
-          ) : phase === 'silent_settle' && rehearsalState ? (
+            );
+          })() : phase === 'silent_settle' && rehearsalState ? (
             <div className="surface-card surface-card--sage phase-enter" key="phase-settle">
               <div className="btn-row btn-row--between" style={{ marginBottom: 14 }}>
                 <span className="badge badge--sage">Phase 1 · Silent Settle</span>
