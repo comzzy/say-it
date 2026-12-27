@@ -59,7 +59,7 @@ export const RehearseScreen: React.FC<RehearseScreenProps> = ({
   onGoToPrepare,
 }) => {
   const videoPreviewRef = useRef<HTMLVideoElement | null>(null);
-  const [busy, setBusy] = useState<'live' | 'replay' | 'record' | null>(null);
+  const [busy, setBusy] = useState<'live' | 'replay' | 'record' | 'restart' | null>(null);
   const [privatePreview, setPrivatePreview] = usePrivatePreview();
 
   useEffect(() => {
@@ -161,6 +161,16 @@ export const RehearseScreen: React.FC<RehearseScreenProps> = ({
     }
   };
 
+  const handleRestartLive = async () => {
+    setBusy('restart');
+    try {
+      await onStopAll();
+      await onStartLiveRehearsal();
+    } finally {
+      setBusy(null);
+    }
+  };
+
   return (
     <section aria-labelledby="rehearse-heading" className="screen-stack">
       <div className="screen-header">
@@ -219,18 +229,40 @@ export const RehearseScreen: React.FC<RehearseScreenProps> = ({
                 )}
             </div>
 
-            {isLiveRunning && !isReplay && (
-              <button
-                type="button"
-                className={`pill-btn pill-btn--sm ${recordingStatus?.recording ? 'pill-btn--danger' : 'pill-btn--butter'}`}
-                onClick={handleRecord}
-                disabled={busy === 'record'}
-              >
-                {recordingStatus?.recording
-                  ? `Stop Trace (${recordingStatus.sampleCount})`
-                  : 'Record Trace'}
-              </button>
-            )}
+            <div className="btn-row" style={{ gap: 8 }}>
+              {isLiveRunning && !isReplay && (
+                <button
+                  type="button"
+                  className={`pill-btn pill-btn--sm ${recordingStatus?.recording ? 'pill-btn--danger' : 'pill-btn--butter'}`}
+                  onClick={handleRecord}
+                  disabled={busy === 'record'}
+                >
+                  {recordingStatus?.recording
+                    ? `Stop Trace (${recordingStatus.sampleCount})`
+                    : 'Record Trace'}
+                </button>
+              )}
+              {(isLiveRunning || isReplay || phase !== 'idle') && (
+                <>
+                  <button
+                    type="button"
+                    className="pill-btn pill-btn--sm pill-btn--sage"
+                    onClick={handleRestartLive}
+                    disabled={busy === 'restart' || busy === 'live'}
+                  >
+                    {busy === 'restart' ? 'Restarting…' : 'Restart Live ↺'}
+                  </button>
+                  <button
+                    type="button"
+                    className="pill-btn pill-btn--sm"
+                    onClick={() => void onStopAll()}
+                    disabled={busy === 'restart'}
+                  >
+                    Stop
+                  </button>
+                </>
+              )}
+            </div>
           </div>
 
           <p className="coaching-line">{coachingHint}</p>
