@@ -1,4 +1,4 @@
-# Say It — Say It Before You Go In
+# Say-It — Say-It Before You Go In
 
 **Rehearse your hardest clinic questions out loud, until your breath is steady, before you walk into the room.**
 
@@ -8,17 +8,17 @@ Built for the **DEV x Presage SmartSpectra SDK Challenge: Round Two**.
 
 ---
 
-## Why Say It exists
+## Why Say-It exists
 
-I built Say It because I have lost friends and people I love.
+I built Say-It because I have lost friends and people I love.
 
 I can't say for certain what would have changed in any one case, and I don't want to pretend I can. But I have watched people I care about walk into hospitals and clinics and simply trust whatever they were handed. They took the prescription. They accepted the explanation. They didn't feel able to push back, to ask why that particular medication was chosen, to ask which side effects mean "stop and come back," or to ask for a second opinion. They nodded, said thank you, and went home with the questions still in their heads.
 
 This isn't about blaming doctors or nurses. Most of them are doing their best in short appointments. It's about the rest of us. In that room it is easy to feel rushed, or shy, or afraid of sounding difficult, and the question you meant to ask never comes out.
 
-The hard part is rarely knowing *what* to ask. It's saying it out loud, calmly, to someone who seems busy. **Say It** is a private place to practise that beforehand. You choose the questions you're afraid you'll swallow, settle your breathing, and rehearse saying them out loud until each one is stamped **Voiced ✓**. Then you print a **Visit Card** with your questions and blank lines for the answers, and take it in with you.
+The hard part is rarely knowing *what* to ask. It's saying it out loud, calmly, to someone who seems busy. **Say-It** is a private place to practise that beforehand. You choose the questions you're afraid you'll swallow, settle your breathing, and rehearse saying them out loud until each one is stamped **Voiced ✓**. Then you print a **Visit Card** with your questions and blank lines for the answers, and take it in with you.
 
-Say It does **not** diagnose, prescribe, or replace medical care. It only helps ordinary people rehearse their own hard questions out loud until their breath is steady, so they don't freeze in the exam room.
+Say-It does **not** diagnose, prescribe, or replace medical care. It only helps ordinary people rehearse their own hard questions out loud until their breath is steady, so they don't freeze in the exam room.
 
 ---
 
@@ -26,7 +26,7 @@ Say It does **not** diagnose, prescribe, or replace medical care. It only helps 
 
 | Desktop | Mobile |
 | --- | --- |
-| ![Say It Home page on desktop, with the logo, five-page menu, breathing wave and rehearsal timeline](docs/preview-desktop.png) | ![Say It Home page on mobile, with the logo and bottom navigation](docs/preview-mobile.png) |
+| ![Say-It Home page on desktop, with the logo, five-page menu, breathing wave and rehearsal timeline](docs/preview-desktop.png) | ![Say-It Home page on mobile, with the logo and bottom navigation](docs/preview-mobile.png) |
 
 The hosted demo runs entirely in the browser. Electron desktop and the local phone web bridge use the same interface, with live webcam sensing added.
 
@@ -53,7 +53,7 @@ Every menu item is a real page with its own URL, and each one opens immediately 
 
 ## How it uses the Presage SmartSpectra SDK
 
-Say It uses the main-process **`@smartspectra/node-sdk`** (v3.5.0) with custom frame input. The webcam is captured in the renderer and sent to the SDK in the main process, so the API key never reaches the UI.
+Say-It uses the main-process **`@smartspectra/node-sdk`** (v3.5.0) with custom frame input. The webcam is captured in the renderer and sent to the SDK in the main process, so the API key never reaches the UI.
 
 **Session configuration**
 
@@ -65,7 +65,7 @@ new SmartSpectraSDK({
 });
 ```
 
-| Code | Metric | How Say It uses it |
+| Code | Metric | How Say-It uses it |
 | --- | --- | --- |
 | 0 | `CHEST_BREATHING` | Upper breathing waveform |
 | 1 | `ABDOMEN_BREATHING` | Lower breathing waveform |
@@ -86,15 +86,15 @@ warming_up (30 s breathing warm-up)
             → next question returns to silent_settle … → completed
 ```
 
-1. **Warm-up.** SmartSpectra needs time before its readings settle: about 12 s for pulse and about 30 s for breathing. Say It waits instead of scoring too early.
+1. **Warm-up.** SmartSpectra needs time before its readings settle: about 12 s for pulse and about 30 s for breathing. Say-It waits instead of scoring too early.
 2. **Settle.** The question stays locked until you have about 8 seconds of calm, silent breathing with a stable breathing rate (stable means confidence ≥ 45). If you start talking, or your breathing signal drops, the settle window restarts gently.
 3. **Speak.** Once unlocked, the question is yours to say out loud. When SmartSpectra's talking detection holds for about 2.5 s of sustained speech, the question is stamped **Voiced ✓**. Short bursts such as coughs are ignored.
 
 ### Why breathing scoring pauses while you speak
 
-Talking moves the chest and abdomen. While you say a sentence, the breathing waveform and breathing rate no longer describe calm breathing; they describe speech. If Say It kept grading breathing during speech, it would punish you for doing the very thing it asked you to do: speak.
+Talking moves the chest and abdomen. While you say a sentence, the breathing waveform and breathing rate no longer describe calm breathing; they describe speech. If Say-It kept grading breathing during speech, it would punish you for doing the very thing it asked you to do: speak.
 
-So during `unlocked_speak`, Say It **pauses breathing scoring** (`breathingScoringPaused: true`) and listens for sustained talking instead. That respects how SmartSpectra's physiology signals behave instead of fighting them. Pulse is still shown as a "pulse shift" from your calm baseline, as gentle feedback, never as a score or a medical reading.
+So during `unlocked_speak`, Say-It **pauses breathing scoring** (`breathingScoringPaused: true`) and listens for sustained talking instead. That respects how SmartSpectra's physiology signals behave instead of fighting them. Pulse is still shown as a "pulse shift" from your calm baseline, as gentle feedback, never as a score or a medical reading.
 
 ### One engine, three runtimes
 
@@ -163,14 +163,14 @@ On the hosted Vercel demo, live camera buttons explain that live SmartSpectra se
 ## Consent and Data Handling
 
 - **Consent first.** The camera is never used before you accept the privacy disclosure on the Privacy screen.
-- **Zero video storage.** Camera frames are processed on your device by SmartSpectra and discarded. Say It never records, saves, or uploads video, images, or screenshots.
+- **Zero video storage.** Camera frames are processed on your device by SmartSpectra and discarded. Say-It never records, saves, or uploads video, images, or screenshots.
 - **Telemetry off.** The SDK is always constructed with `enableTelemetry: false`.
 - **Local data only.** Consent, visit sessions, questions and rehearsal marks stay on your device: a local file in Electron / the web bridge, or `localStorage` in the hosted static demo.
 - **Encrypted API key.** On desktop, a saved key is encrypted with Electron `safeStorage` into `api-key.enc` (file mode `0600`), never stored as plaintext. In the web bridge the key stays on the server and is never sent to the browser. `.env` is gitignored.
 - **Esc kill switch.** Pressing `Esc` on any screen immediately stops the camera or replay.
 - **Wipe All Local Data.** One click on Privacy deletes consent, sessions and rehearsal marks.
 - **Numeric traces only.** Optional recordings store numbers, booleans, timestamps and status codes, never pixels.
-- **Not medical advice.** Say It gives no diagnosis, interpretation, or treatment recommendation. Signal readings are used only to pace your rehearsal.
+- **Not medical advice.** Say-It gives no diagnosis, interpretation, or treatment recommendation. Signal readings are used only to pace your rehearsal.
 
 ---
 
@@ -254,7 +254,7 @@ Renderer (React + Vite)
 | `npm start` | Launch the built Electron app |
 | `npm run start:web` | Serve `dist/` plus the `/api` + `/ws` bridge (phone browser mode) |
 | `npm run test:backend` | Backend, store, web bridge, hints, recorder, replay and key vault tests |
-| `npm run verify:sdk` | Verify the SmartSpectra SDK surface Say It relies on (no key, no camera) |
+| `npm run verify:sdk` | Verify the SmartSpectra SDK surface Say-It relies on (no key, no camera) |
 | `npm run mac` | Build a macOS arm64 dmg |
 
 ## Test verification
@@ -271,4 +271,4 @@ Renderer (React + Vite)
 
 ---
 
-*Say It is a communication practice tool. It is not a medical device and does not provide medical advice.*
+*Say-It is a communication practice tool. It is not a medical device and does not provide medical advice.*
